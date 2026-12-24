@@ -40,13 +40,19 @@ def fake_sysfs(root):
 def test_tune_applies_and_restores(tmp_path):
     files = fake_sysfs(tmp_path / "sys")
     before = {name: path.read_text() for name, path in files.items()}
-    env = {**os.environ, "SYSFS": str(tmp_path / "sys"), "TUNE_STATE": str(tmp_path / "state")}
+    paranoid = tmp_path / "proc/sys/kernel/perf_event_paranoid"
+    paranoid.parent.mkdir(parents=True)
+    paranoid.write_text("4\n")
+    env = {**os.environ, "SYSFS": str(tmp_path / "sys"), "PROCFS": str(tmp_path / "proc"),
+           "TUNE_STATE": str(tmp_path / "state")}
     script = registry.ROOT / "scripts" / "tune.sh"
 
     subprocess.run([script, "apply"], env=env, check=True)
     assert [p.read_text().strip() for p in files.values()] == ["performance", "performance", "1", "off"]
+    assert paranoid.read_text().strip() == "2"
     # A second apply would overwrite the saved originals.
     assert subprocess.run([script, "apply"], env=env, check=False).returncode == 1
 
     subprocess.run([script, "restore"], env=env, check=True)
     assert {name: path.read_text() for name, path in files.items()} == before
+    assert paranoid.read_text().strip() == "4"

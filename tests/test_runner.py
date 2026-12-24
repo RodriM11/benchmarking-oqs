@@ -9,7 +9,7 @@ import subprocess
 import pytest
 
 from oqsbench import __main__ as cli
-from oqsbench import network, runner
+from oqsbench import network, registry, runner
 
 # The runner only accepts names from the registry. Any family would do; MAYO is
 # convenient because it has just four parameter sets, one or two for each role.
@@ -156,6 +156,33 @@ def test_emulated_network_is_removed_when_setup_fails(monkeypatch):
 def test_scenario_names():
     assert network.name({"rtt_ms": 0, "loss_percent": 0}) == "loopback"
     assert network.name({"rtt_ms": 31.2, "loss_percent": 1}) == "rtt31.2ms-loss1%"
+
+
+def test_continue_starts_retries_and_then_stops(bench):
+    arguments = ("--algorithm", WHOLE_FAMILY, "--continue")
+    assert bench(*arguments) == 1
+    results = bench.results()
+    bench.program.write_text(FAKE.replace(FAILING, "none"))
+    assert bench(*arguments) == 0
+    assert bench.results() == results, "the failed run should have been completed in place"
+
+    bench.program.write_text("#!/bin/sh\nexit 1\n")
+    assert bench(*arguments) == 0, "a complete run must not be repeated"
+
+
+def test_interruption_is_distinguishable_from_failure(bench, monkeypatch):
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(runner, "execute", interrupt)
+    assert bench("--algorithm", WORKING) == 130
+
+
+def test_network_profiles_name_existing_algorithms():
+    algorithms = {a["name"]: a for a in registry.load()}
+    for name in ("full", "quick"):
+        extra = runner.load_profile(name)["network"]["extra_algorithms"]
+        assert all(algorithms[e]["tls_sigalg"] and not algorithms[e]["core"] for e in extra)
 
 
 def test_resume_refuses_different_settings(bench):

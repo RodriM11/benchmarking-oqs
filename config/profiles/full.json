@@ -17,6 +17,11 @@
   },
   "network": {
     "algorithms": "core",
+    "extra_algorithms": [
+      "FAEST-EM-128S", "FAEST-EM-128F", "mqom3_cat1_gf2_shorter_ct",
+      "QRUOV-1q127L10-aes", "QRUOV-1q127L3-aes", "SDitH3-L1-gf2-short",
+      "SNOVA_I_K_AES", "SNOVA_I_S_AES"
+    ],
     "protocols": ["tls", "quic"],
     "max_iters": 2000,
     "min_iters": 20,

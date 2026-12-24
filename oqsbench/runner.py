@@ -139,7 +139,11 @@ def select(options, profile, build, make_suite):
     macros = registry.enabled_macros(build["oqsconfig"])
     which = profile[options.suite].get("algorithms", profile["algorithms"])
     selected, skipped = [], []
-    for alg in registry.select(registry.load(), which, options.algorithm):
+    algorithms = registry.load()
+    wanted = {a["name"] for a in registry.select(algorithms, which, options.algorithm)}
+    if not options.algorithm:
+        wanted.update(profile[options.suite].get("extra_algorithms", ()))
+    for alg in (a for a in algorithms if a["name"] in wanted):
         available = registry.implementation(alg, macros)
         if make_suite.needs_tls and not alg["tls_sigalg"]:
             print(f"skipping {alg['name']}: cannot be used in TLS")
@@ -152,6 +156,16 @@ def select(options, profile, build, make_suite):
     if not selected:
         raise RunError("none of the selected algorithms can be used")
     return selected, skipped
+
+
+def find_previous(options, settings, build):
+    """The latest run on this machine with exactly these settings and versions."""
+    pattern = f"*-{options.suite}-{build['build']}/meta.json"
+    for path in sorted((Path(options.output) / options.label).glob(pattern), reverse=True):
+        meta = json.loads(path.read_text(encoding="utf-8"))
+        if meta["settings"] == settings and meta["versions"] == versions(build):
+            return path.parent, meta
+    return None, None
 
 
 def open_results(options, settings, build, info, notes):
@@ -208,6 +222,12 @@ def run(options):
         "server_cpu": options.server_cpu, "counter_requested": options.counter,
         "algorithms": [a["name"] for a in selected],
     }
+    if options.carry_on:
+        previous, meta = find_previous(options, settings, build)
+        if previous and "finished" in meta and not meta["failures"]:
+            print(f"already complete: {previous}")
+            return 0
+        options.resume = options.resume or previous
     directory, meta = open_results(options, settings, build, info, notes)
     print(f"results: {directory}")
 
