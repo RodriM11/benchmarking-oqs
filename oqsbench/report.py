@@ -79,8 +79,7 @@ def markdown(meta, rows, algorithms):
         "",
     ]
     for level in sorted({a["level"] for a in algorithms.values()}):
-        title = f"Security level {level}" if level else "Below security level 1"
-        lines += [f"## {title}", ""]
+        lines += [f"## Security level {level}", ""]
         header = ["Algorithm", "Implementation", "Public key (B)", "Signature (B)", "Keygen"]
         for length in lengths:
             header += [f"Sign {_size(length)}", f"Verify {_size(length)}"]

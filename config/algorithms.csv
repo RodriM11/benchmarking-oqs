@@ -111,17 +111,6 @@ OV-V-pkc-skc,UOV,round3,liboqs,5,446992,32,275,uov_ov_V_pkc_skc,ref|neon|avx2,ov
 ML-DSA-44,ML-DSA,pq-baseline,liboqs,2,1312,2560,2420,ml_dsa_44,ref|x86_64|aarch64,ML-DSA-44,mldsa44,1
 ML-DSA-65,ML-DSA,pq-baseline,liboqs,3,1952,4032,3309,ml_dsa_65,ref|x86_64|aarch64,ML-DSA-65,mldsa65,1
 ML-DSA-87,ML-DSA,pq-baseline,liboqs,5,2592,4896,4627,ml_dsa_87,ref|x86_64|aarch64,ML-DSA-87,mldsa87,1
-Falcon-padded-512,Falcon,pq-baseline,liboqs,1,897,1281,666,falcon_padded_512,clean|avx2|aarch64,falconpadded512,falconpadded512,1
-Falcon-padded-1024,Falcon,pq-baseline,liboqs,5,1793,2305,1280,falcon_padded_1024,clean|avx2|aarch64,falconpadded1024,falconpadded1024,1
 SLH_DSA_PURE_SHA2_128S,SLH-DSA,pq-baseline,liboqs,1,32,64,7856,slh_dsa_pure_sha2_128s,slhdsa-c,SLH-DSA-SHA2-128s,slhdsa_sha2_128s,1
 SLH_DSA_PURE_SHA2_128F,SLH-DSA,pq-baseline,liboqs,1,32,64,17088,slh_dsa_pure_sha2_128f,slhdsa-c,SLH-DSA-SHA2-128f,slhdsa_sha2_128f,1
-SLH_DSA_PURE_SHA2_192S,SLH-DSA,pq-baseline,liboqs,3,48,96,16224,slh_dsa_pure_sha2_192s,slhdsa-c,SLH-DSA-SHA2-192s,slhdsa_sha2_192s,1
-SLH_DSA_PURE_SHA2_192F,SLH-DSA,pq-baseline,liboqs,3,48,96,35664,slh_dsa_pure_sha2_192f,slhdsa-c,SLH-DSA-SHA2-192f,slhdsa_sha2_192f,1
-SLH_DSA_PURE_SHA2_256S,SLH-DSA,pq-baseline,liboqs,5,64,128,29792,slh_dsa_pure_sha2_256s,slhdsa-c,SLH-DSA-SHA2-256s,slhdsa_sha2_256s,1
-SLH_DSA_PURE_SHA2_256F,SLH-DSA,pq-baseline,liboqs,5,64,128,49856,slh_dsa_pure_sha2_256f,slhdsa-c,SLH-DSA-SHA2-256f,slhdsa_sha2_256f,1
 ECDSA-P256,ECDSA,classical,openssl,1,65,32,72,,openssl,EC:P-256,ecdsa_secp256r1_sha256,1
-ECDSA-P384,ECDSA,classical,openssl,3,97,48,104,,openssl,EC:P-384,ecdsa_secp384r1_sha384,1
-ECDSA-P521,ECDSA,classical,openssl,5,133,66,139,,openssl,EC:P-521,ecdsa_secp521r1_sha512,1
-Ed25519,EdDSA,classical,openssl,1,32,32,64,,openssl,ED25519,ed25519,1
-RSA-2048,RSA,classical,openssl,0,256,256,256,,openssl,RSA:2048,rsa_pss_rsae_sha256,1
-RSA-3072,RSA,classical,openssl,1,384,384,384,,openssl,RSA:3072,rsa_pss_rsae_sha256,1

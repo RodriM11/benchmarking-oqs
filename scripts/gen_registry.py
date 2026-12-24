@@ -17,14 +17,11 @@ from pathlib import Path
 import yaml
 
 ROUND3 = ["faest", "mayo", "mqom", "qruov", "sdith", "snova", "sqisign", "uov"]
+# A yardstick, kept small because every algorithm costs measuring time: the
+# standards NIST compares the candidates with, and what is deployed today.
 PQ_BASELINES = {
     "ml_dsa": ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"],
-    "falcon": ["Falcon-padded-512", "Falcon-padded-1024"],
-    "slh_dsa": [
-        f"SLH_DSA_PURE_SHA2_{size}{speed}"
-        for size in (128, 192, 256)
-        for speed in ("S", "F")
-    ],
+    "slh_dsa": ["SLH_DSA_PURE_SHA2_128S", "SLH_DSA_PURE_SHA2_128F"],
 }
 FAMILY_NAMES = {
     "faest": "FAEST",
@@ -36,21 +33,16 @@ FAMILY_NAMES = {
     "sqisign": "SQIsign",
     "uov": "UOV",
     "ml_dsa": "ML-DSA",
-    "falcon": "Falcon",
     "slh_dsa": "SLH-DSA",
 }
-# Classical baselines, measured through OpenSSL: name, family, comparison level,
-# (public key, private key, maximum signature) in bytes, OpenSSL key type and
-# parameter, and TLS signature scheme. Keys are raw or SEC1 values; RSA keys are
-# the modulus size.
-CLASSICAL = [
-    ("ECDSA-P256", "ECDSA", 1, 65, 32, 72, "EC:P-256", "ecdsa_secp256r1_sha256"),
-    ("ECDSA-P384", "ECDSA", 3, 97, 48, 104, "EC:P-384", "ecdsa_secp384r1_sha384"),
-    ("ECDSA-P521", "ECDSA", 5, 133, 66, 139, "EC:P-521", "ecdsa_secp521r1_sha512"),
-    ("Ed25519", "EdDSA", 1, 32, 32, 64, "ED25519", "ed25519"),
-    ("RSA-2048", "RSA", 0, 256, 256, 256, "RSA:2048", "rsa_pss_rsae_sha256"),
-    ("RSA-3072", "RSA", 1, 384, 384, 384, "RSA:3072", "rsa_pss_rsae_sha256"),
-]
+# Measured through OpenSSL. The signature size is the DER maximum, the public key
+# an uncompressed point, and the level the one it is usually compared with.
+ECDSA_P256 = {
+    "name": "ECDSA-P256", "family": "ECDSA", "group": "classical", "backend": "openssl",
+    "level": 1, "pk_bytes": 65, "sk_bytes": 32, "sig_bytes": 72, "liboqs_id": "",
+    "implementations": "openssl", "evp_name": "EC:P-256",
+    "tls_sigalg": "ecdsa_secp256r1_sha256", "core": 1,
+}
 FIELDS = [
     "name", "family", "group", "backend", "level", "pk_bytes", "sk_bytes",
     "sig_bytes", "liboqs_id", "implementations", "evp_name", "tls_sigalg", "core",
@@ -120,13 +112,7 @@ def rows(liboqs, provider):
                 "tls_sigalg": tls_sigalg,
                 "core": int(bool(tls_sigalg) and bool(variant["enable"])),
             }
-    for name, family, level, pk, sk, sig, evp_name, tls_sigalg in CLASSICAL:
-        yield {
-            "name": name, "family": family, "group": "classical", "backend": "openssl",
-            "level": level, "pk_bytes": pk, "sk_bytes": sk, "sig_bytes": sig,
-            "liboqs_id": "", "implementations": "openssl", "evp_name": evp_name,
-            "tls_sigalg": tls_sigalg, "core": 1,
-        }
+    yield ECDSA_P256
 
 
 def main():

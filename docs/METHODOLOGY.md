@@ -4,11 +4,11 @@
 
 Every Round 3 candidate of the NIST additional signatures process that is still active: FAEST, MAYO, MQOM, QR-UOV, SDitH, SNOVA, SQIsign and UOV, in all parameter sets offered by liboqs. HAWK was withdrawn on 29 July 2026 and is not in liboqs.
 
-Baselines on the same machine: ML-DSA, Falcon (padded) and SLH-DSA (SHA-2) from liboqs; ECDSA, Ed25519 and RSA-PSS from OpenSSL.
+Baselines on the same machine: ML-DSA at its three levels and SLH-DSA-SHA2-128s and 128f from liboqs, and ECDSA P-256 from OpenSSL. They are few because every one adds measuring time.
 
 `config/algorithms.csv` is generated from the pinned liboqs and oqs-provider sources, and CI checks that it still matches them. Its `core` set is the parameter sets that oqs-provider enables for TLS by default, plus the baselines. It leaves out UOV at levels 3 and 5.
 
-The level of the classical algorithms is only the category they are usually compared with. They have no post-quantum security.
+ECDSA P-256 is listed at level 1 because it is usually compared with that category. It has no post-quantum security.
 
 ## Metrics
 
@@ -34,7 +34,7 @@ The cost of an empty measurement is recorded with the raw samples and not subtra
 
 The implementation column matters as much as the number next to it. **liboqs has only portable C code for FAEST and SLH-DSA, whereas the other candidates have AVX2 code.** In `opt` results on x86-64 those two are therefore at a disadvantage that says nothing about the schemes. `ref` compares all candidates on equal terms, but none at its best. Publish both.
 
-The classical baselines always use OpenSSL's assembly, in `ref` as well. They are a practical reference point, not a portable C comparison.
+ECDSA always uses OpenSSL's assembly, in `ref` as well. It is a practical reference point, not a portable C comparison.
 
 ## Procedure
 
