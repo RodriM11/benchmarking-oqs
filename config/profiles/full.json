@@ -1,0 +1,12 @@
+{
+  "description": "Publication run: every algorithm, up to 10000 and at least 100 samples per operation.",
+  "algorithms": "all",
+  "rounds": 5,
+  "primitives": {
+    "keys": 8,
+    "max_iters": 2000,
+    "min_iters": 24,
+    "budget_s": 2,
+    "message_lengths": [59, 1024, 16384, 1048576]
+  }
+}
