@@ -373,7 +373,7 @@ static void *run(void *arg) {
 
 static void usage(void) {
 	fprintf(stderr, "usage: bench_net server|client --provider DIR --alg LABEL --sigalg NAME --root FILE [options]\n"
-	                "  --key SPEC          server: OpenSSL key type, e.g. faest128f, EC:P-256 or RSA:2048\n"
+	                "  --key SPEC          server: OpenSSL key type, e.g. faest128f or EC:P-256\n"
 	                "  --proto NAME        tls, dtls or quic (default tls)\n"
 	                "  --retry             QUIC Retry or DTLS cookie exchange; give it to both sides\n"
 	                "  --group NAME        key exchange (default X25519MLKEM768)\n"

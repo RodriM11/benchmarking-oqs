@@ -4,11 +4,11 @@
 
 Every Round 3 candidate of the NIST additional signatures process that is still active: FAEST, MAYO, MQOM, QR-UOV, SDitH, SNOVA, SQIsign and UOV, in all parameter sets offered by liboqs. HAWK was withdrawn on 29 July 2026 and is not in liboqs.
 
-Baselines on the same machine: ML-DSA, Falcon (padded) and SLH-DSA (SHA-2) from liboqs; ECDSA, Ed25519 and RSA-PSS from OpenSSL.
+Baselines on the same machine: ML-DSA at its three levels and SLH-DSA-SHA2-128s and 128f from liboqs, and ECDSA P-256 from OpenSSL. They are few because every one adds measuring time.
 
 `config/algorithms.csv` is generated from the pinned liboqs and oqs-provider sources, and CI checks that it still matches them. Its `core` set is the parameter sets that oqs-provider enables for TLS by default, plus the baselines. It leaves out UOV at levels 3 and 5.
 
-The level of the classical algorithms is only the category they are usually compared with. They have no post-quantum security.
+ECDSA P-256 is listed at level 1 because it is usually compared with that category. It has no post-quantum security.
 
 Three suites build on each other:
 
@@ -44,7 +44,7 @@ The implementation column matters as much as the number next to it. **liboqs has
 
 In the `protocols` and `network` suites, ML-DSA and SLH-DSA are OpenSSL's own implementations in both builds, since oqs-provider leaves them out when OpenSSL has them. Hashing, key exchange and record protection are OpenSSL's as well; `ref` changes only the signature code from liboqs.
 
-The classical baselines always use OpenSSL's assembly, in `ref` as well. They are a practical reference point, not a portable C comparison.
+ECDSA always uses OpenSSL's assembly, in `ref` as well. It is a practical reference point, not a portable C comparison.
 
 ## Procedure
 
@@ -77,7 +77,7 @@ All protocols use a chain of root, intermediate and leaf certificate with the sa
 | `cms-verify` | Parsing it, verifying the chain and the message: three signature verifications |
 | `tls-client`, `tls-server` | All computation of one side of a TLS 1.3 handshake through memory buffers |
 
-The signed attributes of CMS contain a digest of the content: SHA-512, or the usual digest of ECDSA and RSA. `bytes` in `summary.csv` is the size of the issued certificate, of the chain, of the CMS message, or of everything that side of the handshake sends.
+The signed attributes of CMS contain a digest of the content: SHA-256 for ECDSA P-256, SHA-512 for all others. `bytes` in `summary.csv` is the size of the issued certificate, of the chain, of the CMS message, or of everything that side of the handshake sends.
 
 TLS uses server authentication, X25519MLKEM768 for every algorithm, so that only the signature varies, a single offered signature scheme, and no session tickets. OpenSSL's 100 kB limit for certificate messages is raised, since several UOV and QR-UOV chains exceed it. The large-key UOV variants that oqs-provider excludes from TLS are measured in X.509 and CMS only.
 

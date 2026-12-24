@@ -19,7 +19,7 @@ int pki_init(const char *provider_dir);
 void pki_cleanup(void);
 
 // `spec` is an OpenSSL key type with an optional parameter: "faest128f",
-// "ML-DSA-44", "EC:P-256" or "RSA:2048".
+// "ML-DSA-44" or "EC:P-256".
 EVP_PKEY *pki_keygen(const char *spec);
 
 // Digest to use with a key, or NULL if the algorithm hashes by itself.

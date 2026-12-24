@@ -82,8 +82,7 @@ def _table(header, left, rows):
 
 def _by_level(algorithms):
     for level in sorted({a["level"] for a in algorithms}):
-        title = f"Security level {level}" if level else "Below security level 1"
-        yield title, [a for a in algorithms if a["level"] == level]
+        yield f"Security level {level}", [a for a in algorithms if a["level"] == level]
 
 
 # Order and names of the columns for each operation.

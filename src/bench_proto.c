@@ -326,7 +326,7 @@ static void *run(void *arg) {
 
 static void usage(void) {
 	fprintf(stderr, "usage: bench_proto --provider DIR --alg LABEL --key SPEC [options]\n"
-	                "  --key SPEC          OpenSSL key type, e.g. faest128f, EC:P-256 or RSA:2048\n"
+	                "  --key SPEC          OpenSSL key type, e.g. faest128f or EC:P-256\n"
 	                "  --sigalg NAME       TLS signature scheme; without it TLS is skipped\n"
 	                "  --group NAME        TLS key exchange (default X25519MLKEM768)\n"
 	                "  --lengths N,N,...   CMS content lengths in bytes (default 1024)\n"

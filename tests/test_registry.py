@@ -41,4 +41,4 @@ def test_implementation_follows_the_liboqs_configuration(tmp_path):
     assert registry.implementation(by_name["MAYO-1"], macros) == "avx2"
     assert registry.implementation(by_name["MAYO-2"], macros) == "opt"
     assert registry.implementation(by_name["MAYO-3"], macros) is None
-    assert registry.implementation(by_name["Ed25519"], macros) == "openssl"
+    assert registry.implementation(by_name["ECDSA-P256"], macros) == "openssl"

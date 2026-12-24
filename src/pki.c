@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pki.h"
 
-#include <stdlib.h>
 #include <string.h>
 
 #include <openssl/provider.h>
@@ -24,30 +23,13 @@ void pki_cleanup(void) {
 }
 
 EVP_PKEY *pki_keygen(const char *spec) {
-	const char *parameter = strchr(spec, ':');
-	if (parameter == NULL) {
-		return EVP_PKEY_Q_keygen(NULL, NULL, spec);
-	}
-	parameter++;
 	if (strncmp(spec, "EC:", 3) == 0) {
-		return EVP_PKEY_Q_keygen(NULL, NULL, "EC", parameter);
+		return EVP_PKEY_Q_keygen(NULL, NULL, "EC", spec + 3);
 	}
-	if (strncmp(spec, "RSA:", 4) == 0) {
-		return EVP_PKEY_Q_keygen(NULL, NULL, "RSA", (size_t)strtoul(parameter, NULL, 10));
-	}
-	return NULL;
+	return EVP_PKEY_Q_keygen(NULL, NULL, spec);
 }
 
-const EVP_MD *pki_digest(const EVP_PKEY *pkey) {
-	if (EVP_PKEY_is_a(pkey, "RSA")) {
-		return EVP_sha256();
-	}
-	if (EVP_PKEY_is_a(pkey, "EC")) {
-		int bits = EVP_PKEY_get_bits(pkey);
-		return bits <= 256 ? EVP_sha256() : bits <= 384 ? EVP_sha384() : EVP_sha512();
-	}
-	return NULL;
-}
+const EVP_MD *pki_digest(const EVP_PKEY *pkey) { return EVP_PKEY_is_a(pkey, "EC") ? EVP_sha256() : NULL; }
 
 static int add_extension(X509 *cert, X509 *issuer, int nid, const char *value) {
 	X509V3_CTX ctx;

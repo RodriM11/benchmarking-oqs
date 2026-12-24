@@ -1,6 +1,6 @@
 # benchmarking-oqs
 
-Benchmarks of the NIST Round 3 additional signature candidates in [Open Quantum Safe](https://openquantumsafe.org/), together with ML-DSA, Falcon, SLH-DSA and classical baselines.
+Benchmarks of the NIST Round 3 additional signature candidates in [Open Quantum Safe](https://openquantumsafe.org/), with ML-DSA, SLH-DSA and ECDSA as baselines.
 
 | Suite | Measures |
 |---|---|
