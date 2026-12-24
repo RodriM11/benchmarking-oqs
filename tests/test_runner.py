@@ -10,12 +10,20 @@ import pytest
 from oqsbench import __main__ as cli
 from oqsbench import runner
 
-FAKE = """#!/bin/sh
-case "$*" in *MAYO-3*) echo "boom" >&2; exit 1;; esac
-echo '{"type":"info","counter":"tsc-cycles","overhead_ns":1,"overhead_cycles":2}'
-echo '{"type":"samples","op":"keygen","msg_len":null,"ns":[10,12],"cycles":[20,24]}'
-echo '{"type":"samples","op":"sign","msg_len":59,"sig_len_min":1,"sig_len_max":9,"ns":[30],"cycles":[60]}'
-echo '{"type":"samples","op":"verify","msg_len":59,"sig_len_min":1,"sig_len_max":9,"ns":[5],"cycles":[10]}'
+# The runner only accepts names from the registry. Any family would do; MAYO is
+# convenient because it has just four parameter sets, one or two for each role.
+WORKING = "MAYO-1"
+WORKING_TOO = "MAYO-2"
+FAILING = "MAYO-3"  # the stand-in exits with an error
+UNAVAILABLE = "MAYO-5"  # missing from the fake liboqs configuration
+WHOLE_FAMILY = "mayo"
+
+FAKE = f"""#!/bin/sh
+case "$*" in *{FAILING}*) echo "boom" >&2; exit 1;; esac
+echo '{{"type":"info","counter":"tsc-cycles","overhead_ns":1,"overhead_cycles":2}}'
+echo '{{"type":"samples","op":"keygen","msg_len":null,"ns":[10,12],"cycles":[20,24]}}'
+echo '{{"type":"samples","op":"sign","msg_len":59,"sig_len_min":1,"sig_len_max":9,"ns":[30],"cycles":[60]}}'
+echo '{{"type":"samples","op":"verify","msg_len":59,"sig_len_min":1,"sig_len_max":9,"ns":[5],"cycles":[10]}}'
 """
 
 
@@ -45,7 +53,7 @@ def bench(tmp_path, monkeypatch):
 
 
 def test_run_writes_all_outputs(bench):
-    assert bench("--algorithm", "MAYO-1") == 0
+    assert bench("--algorithm", WORKING) == 0
     results = bench.results()
     meta = json.loads((results / "meta.json").read_text())
     assert meta["counter"] == "tsc-cycles"
@@ -55,33 +63,33 @@ def test_run_writes_all_outputs(bench):
     assert len(rows) == 6
     assert rows["keygen", "cycles"]["n"] == "4"
     assert float(rows["keygen", "ns"]["mean"]) == 11
-    assert "| MAYO-1 | opt |" in (results / "report.md").read_text()
-    with gzip.open(results / "raw" / "r01-MAYO-1.jsonl.gz", "rt") as f:
+    assert f"| {WORKING} | opt |" in (results / "report.md").read_text()
+    with gzip.open(results / "raw" / f"r01-{WORKING}.jsonl.gz", "rt") as f:
         assert len(f.readlines()) == 4
 
 
 def test_failures_and_unavailable_algorithms_are_reported(bench):
-    assert bench("--algorithm", "mayo") == 1
+    assert bench("--algorithm", WHOLE_FAMILY) == 1
     meta = json.loads((bench.results() / "meta.json").read_text())
-    assert {f["algorithm"] for f in meta["failures"]} == {"MAYO-3"}
+    assert {f["algorithm"] for f in meta["failures"]} == {FAILING}
     assert meta["failures"][0]["error"] == "boom"
-    assert meta["not_available"] == ["MAYO-5"]
+    assert meta["not_available"] == [UNAVAILABLE]
 
 
 def test_resume_only_runs_what_is_missing(bench):
-    assert bench("--algorithm", "mayo") == 1
+    assert bench("--algorithm", WHOLE_FAMILY) == 1
     results = bench.results()
-    kept = results / "raw" / "r01-MAYO-1.jsonl.gz"
+    kept = results / "raw" / f"r01-{WORKING}.jsonl.gz"
     before = kept.stat().st_mtime_ns
-    bench.program.write_text(FAKE.replace("MAYO-3", "none"))
-    assert bench("--algorithm", "mayo", "--resume", str(results)) == 0
+    bench.program.write_text(FAKE.replace(FAILING, "none"))
+    assert bench("--algorithm", WHOLE_FAMILY, "--resume", str(results)) == 0
     assert kept.stat().st_mtime_ns == before
     assert json.loads((results / "meta.json").read_text())["failures"] == []
 
 
 def test_resume_refuses_different_settings(bench):
-    assert bench("--algorithm", "MAYO-1") == 0
-    assert bench("--algorithm", "MAYO-2", "--resume", str(bench.results())) == 2
+    assert bench("--algorithm", WORKING) == 0
+    assert bench("--algorithm", WORKING_TOO, "--resume", str(bench.results())) == 2
 
 
 def test_plan_shuffles_each_round_reproducibly():
