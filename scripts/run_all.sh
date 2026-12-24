@@ -30,7 +30,9 @@ full | quick) ;;
 esac
 [ "$(uname -s)" = Linux ] || die "this needs Linux"
 [ "$(id -u)" = 0 ] || die "run this with sudo"
-[ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || die "run this with sudo from your normal account"
+case ${SUDO_USER:-root} in
+root) die "run this with sudo from your normal account" ;;
+esac
 
 # Do not let the machine go to sleep for as long as this runs.
 if [ -z "${OQSBENCH_INHIBITED:-}" ] && systemd-inhibit true 2>/dev/null; then

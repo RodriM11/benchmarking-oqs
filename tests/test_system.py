@@ -23,6 +23,15 @@ def test_description_does_not_identify_the_host():
     assert os.uname().nodename not in map(str, info.values())
 
 
+def test_fixed_frequency_tables_have_no_turbo(tmp_path):
+    driver = tmp_path / "devices/system/cpu/cpu0/cpufreq/scaling_driver"
+    driver.parent.mkdir(parents=True)
+    driver.write_text("cpufreq-dt\n")
+    assert system.describe(None, sysfs=tmp_path)["turbo"] is False
+    driver.write_text("something-else\n")
+    assert system.describe(None, sysfs=tmp_path)["turbo"] is None
+
+
 def fake_sysfs(root):
     cpu = root / "devices/system/cpu"
     files = {
