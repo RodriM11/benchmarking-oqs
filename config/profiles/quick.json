@@ -1,0 +1,12 @@
+{
+  "description": "First look at a platform with the core algorithm set. Not for publication.",
+  "algorithms": "core",
+  "rounds": 3,
+  "primitives": {
+    "keys": 4,
+    "max_iters": 200,
+    "min_iters": 8,
+    "budget_s": 0.5,
+    "message_lengths": [59, 16384]
+  }
+}

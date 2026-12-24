@@ -1,0 +1,12 @@
+{
+  "description": "Correctness check of every algorithm. The timings mean nothing.",
+  "algorithms": "all",
+  "rounds": 2,
+  "primitives": {
+    "keys": 1,
+    "max_iters": 2,
+    "min_iters": 2,
+    "budget_s": 0,
+    "message_lengths": [59]
+  }
+}

@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.9"
+      - run: pip install pytest ruff pyyaml clang-format==18.1.8
+      - name: Lint
+        run: |
+          ruff check .
+          shellcheck -x scripts/*.sh
+          clang-format --dry-run -Werror src/*.[ch]
+      - name: Unit tests
+        run: python -m pytest
+      - name: Algorithm registry matches the pinned versions
+        run: |
+          scripts/build.sh sources
+          python scripts/gen_registry.py
+          git diff --exit-code config/algorithms.csv
+
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Fixed targets instead of -march=native: the cached build has to run on
+        # whichever machine the next job lands on.
+        include:
+          - { runner: ubuntu-24.04, build: opt, target: haswell }
+          - { runner: ubuntu-24.04, build: ref, target: generic }
+          - { runner: ubuntu-24.04-arm, build: opt, target: neoverse-n1 }
+          - { runner: ubuntu-24.04-arm, build: ref, target: generic }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      BENCH_OPT_TARGET: ${{ matrix.target }}
+      BENCH_WERROR: "ON"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .deps/openssl
+            .deps/liboqs-${{ matrix.build }}
+          key: deps-${{ matrix.runner }}-${{ matrix.build }}-${{ matrix.target }}-${{ hashFiles('config/versions.env', 'config/algorithms.csv', 'scripts/build.sh') }}
+      - run: scripts/build.sh ${{ matrix.build }}
+      - name: Run every algorithm once
+        run: >
+          python3 -m oqsbench run --label ci --profile smoke
+          --build ${{ matrix.build }} --output ci-results
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: smoke-${{ matrix.runner }}-${{ matrix.build }}
+          path: ci-results
