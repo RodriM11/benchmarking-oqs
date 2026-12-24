@@ -3,7 +3,7 @@ import argparse
 import re
 import sys
 
-from . import registry, runner, system
+from . import registry, runner, suites, system
 
 
 def label(text):
@@ -19,12 +19,14 @@ def parse(argv):
     run = commands.add_parser("run", help="run benchmarks and summarise them")
     run.add_argument("--label", type=label, required=True,
                      help="public name of this machine, e.g. raspberry-pi-5")
+    run.add_argument("--suite", choices=suites.SUITES, default="primitives")
     run.add_argument("--profile", default="quick", help="a file in config/profiles")
     run.add_argument("--build", choices=["opt", "ref"], default="opt")
     run.add_argument("--algorithm", action="append", default=[], metavar="GLOB",
                      help="restrict to matching names or families; may be repeated")
     run.add_argument("--rounds", type=int, help="override the profile's number of rounds")
     run.add_argument("--cpu", type=int, help="pin to this CPU")
+    run.add_argument("--server-cpu", type=int, help="network suite: pin the server to this CPU")
     run.add_argument("--counter", choices=["auto", "perf", "tsc", "none"], default="auto")
     run.add_argument("--output", default="results", help="results directory")
     run.add_argument("--resume", metavar="DIR", help="continue an interrupted run")

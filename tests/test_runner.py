@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""End-to-end runs against a stand-in for bench_sig."""
+"""End-to-end runs against stand-ins for the benchmark programs."""
 
 import csv
 import gzip
 import json
+import subprocess
 
 import pytest
 
 from oqsbench import __main__ as cli
-from oqsbench import runner
+from oqsbench import network, runner
 
 FAKE = """#!/bin/sh
 case "$*" in *MAYO-3*) echo "boom" >&2; exit 1;; esac
@@ -17,6 +18,21 @@ echo '{"type":"samples","op":"keygen","msg_len":null,"ns":[10,12],"cycles":[20,2
 echo '{"type":"samples","op":"sign","msg_len":59,"sig_len_min":1,"sig_len_max":9,"ns":[30],"cycles":[60]}'
 echo '{"type":"samples","op":"verify","msg_len":59,"sig_len_min":1,"sig_len_max":9,"ns":[5],"cycles":[10]}'
 """
+FAKE_PROTO = """#!/bin/sh
+[ "$OPENSSL_CONF" = /dev/null ] || exit 1
+echo '{"type":"info","counter":"core-cycles","overhead_ns":1,"overhead_cycles":2}'
+echo '{"type":"samples","op":"x509-verify","msg_len":null,"bytes":4321,"ns":[10],"cycles":[20]}'
+echo '{"type":"samples","op":"cms-sign","msg_len":1024,"bytes":5000,"ns":[30],"cycles":[60]}'
+case "$*" in *--sigalg*)
+echo '{"type":"samples","op":"tls-server","msg_len":null,"bytes":6789,"ns":[5],"cycles":[10]}';;
+esac
+"""
+FAKE_NET = """#!/bin/sh
+if [ "$1" = server ]; then echo ready; exec sleep 60; fi
+echo '{"type":"info","counter":"none"}'
+echo '{"type":"samples","op":"quic-handshake","msg_len":null,"failures":1,"ns":[2000000],"cycles":[]}'
+echo '{"type":"samples","op":"quic-first-byte","msg_len":null,"failures":1,"ns":[3000000],"cycles":[]}'
+"""
 
 
 @pytest.fixture
@@ -24,14 +40,16 @@ def bench(tmp_path, monkeypatch):
     binaries = tmp_path / "deps" / "bin-opt"
     binaries.mkdir(parents=True)
     config = tmp_path / "oqsconfig.h"
-    config.write_text("".join(f"#define OQS_ENABLE_SIG_mayo_{i} 1\n" for i in (1, 2, 3)))
+    enabled = ["mayo_1", "mayo_2", "mayo_3", "uov_ov_Ip", "ml_dsa_44"]
+    config.write_text("".join(f"#define OQS_ENABLE_SIG_{i} 1\n" for i in enabled))
     (binaries / "build-info.env").write_text(
         "BUILD=opt\nOPT_TARGET=auto\nCOMPILER=cc 1.0 (a=b)\nOPENSSL_VERSION=1\n"
         f"OPENSSL_COMMIT=a\nLIBOQS_COMMIT=b\nOQSCONFIG={config}\n"
+        "OQSPROVIDER_COMMIT=c\nPROVIDER_DIR=/p\n"
     )
-    program = binaries / "bench_sig"
-    program.write_text(FAKE)
-    program.chmod(0o755)
+    for name, content in (("bench_sig", FAKE), ("bench_proto", FAKE_PROTO), ("bench_net", FAKE_NET)):
+        (binaries / name).write_text(content)
+        (binaries / name).chmod(0o755)
     monkeypatch.setenv("DEPS_DIR", str(tmp_path / "deps"))
 
     def call(*extra):
@@ -40,7 +58,7 @@ def bench(tmp_path, monkeypatch):
         ])
 
     call.results = lambda: next((tmp_path / "out" / "test").iterdir())
-    call.program = program
+    call.program = binaries / "bench_sig"
     return call
 
 
@@ -77,6 +95,59 @@ def test_resume_only_runs_what_is_missing(bench):
     assert bench("--algorithm", "mayo", "--resume", str(results)) == 0
     assert kept.stat().st_mtime_ns == before
     assert json.loads((results / "meta.json").read_text())["failures"] == []
+
+
+def test_protocols_suite(bench):
+    assert bench("--suite", "protocols", "--algorithm", "ov-ip", "--algorithm", "ml-dsa-44") == 0
+    results = bench.results()
+    with open(results / "summary.csv", newline="") as f:
+        rows = {(r["name"], r["op"], r["unit"]): r for r in csv.DictReader(f)}
+    assert rows["OV-Ip", "x509-verify", "ns"]["bytes"] == "4321"
+    # OV-Ip cannot be used in TLS, and OpenSSL provides its own ML-DSA.
+    assert ("OV-Ip", "tls-server", "ns") not in rows
+    assert rows["ML-DSA-44", "tls-server", "ns"]["implementation"] == "openssl"
+    text = (results / "report.md").read_text()
+    assert "Verify chain | CMS sign 1 KiB | TLS server" in text
+    assert "| OV-Ip | ref | 4,321 | – |" in text
+
+
+def test_network_suite_over_loopback(bench):
+    assert bench("--suite", "network", "--algorithm", "ov-ip", "--algorithm", "mayo-1") == 0
+    results = bench.results()
+    assert (results / "raw" / "r01-quic-loopback-MAYO-1.jsonl.gz").is_file()
+    assert not list((results / "raw").glob("*OV-Ip*"))
+    text = (results / "report.md").read_text()
+    # Two rounds of three protocols, each reporting one handshake and one failure.
+    assert "| MAYO-1 | opt | 1 | 2.00 | 2.00 | 3.00 | 3.00 | 2 | 2 |" in text
+
+
+def test_emulated_network_needs_root(monkeypatch):
+    monkeypatch.setattr(network.os, "geteuid", lambda: 1000)
+    with pytest.raises(network.NetworkError, match="root"):
+        with network.connect({"rtt_ms": 10, "loss_percent": 0}):
+            pass
+
+
+def test_emulated_network_is_removed_when_setup_fails(monkeypatch):
+    calls = []
+
+    def fake_run(command, **_):
+        calls.append(command)
+        failed = "tc" in command
+        return subprocess.CompletedProcess(command, int(failed), "", "no netem")
+
+    monkeypatch.setattr(network.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(network.subprocess, "run", fake_run)
+    with pytest.raises(network.NetworkError, match="no netem"):
+        with network.connect({"rtt_ms": 10, "loss_percent": 0}):
+            pass
+    assert len([c for c in calls if c[1:3] == ["netns", "add"]]) == 2
+    assert len([c for c in calls if c[1:3] == ["netns", "del"]]) == 2
+
+
+def test_scenario_names():
+    assert network.name({"rtt_ms": 0, "loss_percent": 0}) == "loopback"
+    assert network.name({"rtt_ms": 31.2, "loss_percent": 1}) == "rtt31.2ms-loss1%"
 
 
 def test_resume_refuses_different_settings(bench):

@@ -8,5 +8,21 @@
     "min_iters": 2,
     "budget_s": 0,
     "message_lengths": [59]
+  },
+  "protocols": {
+    "max_iters": 2,
+    "min_iters": 2,
+    "budget_s": 0,
+    "content_lengths": [1024]
+  },
+  "network": {
+    "algorithms": "core",
+    "protocols": ["tls", "quic", "dtls"],
+    "max_iters": 2,
+    "min_iters": 2,
+    "budget_s": 0,
+    "scenarios": [
+      { "rtt_ms": 0, "loss_percent": 0 }
+    ]
   }
 }

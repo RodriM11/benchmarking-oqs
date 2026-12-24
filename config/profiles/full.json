@@ -8,5 +8,26 @@
     "min_iters": 24,
     "budget_s": 2,
     "message_lengths": [59, 1024, 16384, 1048576]
+  },
+  "protocols": {
+    "max_iters": 2000,
+    "min_iters": 24,
+    "budget_s": 2,
+    "content_lengths": [1024, 1048576]
+  },
+  "network": {
+    "algorithms": "core",
+    "protocols": ["tls", "quic"],
+    "max_iters": 2000,
+    "min_iters": 20,
+    "budget_s": 5,
+    "scenarios": [
+      { "rtt_ms": 0, "loss_percent": 0 },
+      { "rtt_ms": 5.6, "loss_percent": 0 },
+      { "rtt_ms": 31.2, "loss_percent": 0 },
+      { "rtt_ms": 78.7, "loss_percent": 0 },
+      { "rtt_ms": 195.7, "loss_percent": 0 },
+      { "rtt_ms": 31.2, "loss_percent": 1, "budget_s": 60 }
+    ]
   }
 }

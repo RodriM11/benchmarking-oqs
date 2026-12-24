@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Builds the pinned dependencies and the benchmark programs.
+# Builds the pinned dependencies and the benchmark programs. Generating the code
+# of oqs-provider needs Python with the venv module and access to PyPI.
 #
 #   scripts/build.sh [opt] [ref]      (default: both)
 #   scripts/build.sh sources          only fetch liboqs and oqs-provider
@@ -113,6 +114,45 @@ build_liboqs() {
 	echo "$want" >"$prefix/.stamp"
 }
 
+# oqs-provider enables only some parameter sets by default. Its own scripts
+# enable the rest and assign them TLS code points from the private use range.
+prepare_provider() {
+	local dir=$deps/src/oqs-provider-all want="$OQSPROVIDER_COMMIT $LIBOQS_COMMIT"
+	if up_to_date "$dir/.stamp" "$want"; then
+		return
+	fi
+	fetch oqs-provider "$OQSPROVIDER_REPO" "$OQSPROVIDER_COMMIT"
+	fetch liboqs "$LIBOQS_REPO" "$LIBOQS_COMMIT"
+	echo "== enabling all algorithms in oqs-provider"
+	if [ ! -x "$deps/venv/bin/python" ]; then
+		python3 -m venv "$deps/venv"
+	fi
+	"$deps/venv/bin/pip" install -q -r "$root/scripts/requirements.txt"
+	rm -rf "$dir"
+	cp -R "$deps/src/oqs-provider" "$dir"
+	(
+		cd "$dir"
+		"$deps/venv/bin/python" scripts/enable-all-algorithms.py
+		LIBOQS_SRC_DIR=$deps/src/liboqs "$deps/venv/bin/python" oqs-template/generate.py >generate.log
+	)
+	echo "$want" >"$dir/.stamp"
+}
+
+build_provider() {
+	local build=$1 out=$deps/provider-$1 want
+	want="$OQSPROVIDER_COMMIT $(cat "$deps/liboqs-$1/.stamp")"
+	if up_to_date "$out/.stamp" "$want"; then
+		return
+	fi
+	prepare_provider
+	echo "== building oqs-provider ($build)"
+	rm -rf "$out"
+	cmake -S "$deps/src/oqs-provider-all" -B "$out" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+		-DOPENSSL_ROOT_DIR="$deps/openssl" -Dliboqs_DIR="$deps/liboqs-$build/lib/cmake/liboqs" >/dev/null
+	cmake --build "$out" --parallel "$jobs" >/dev/null
+	echo "$want" >"$out/.stamp"
+}
+
 build_harness() {
 	local build=$1 out=$deps/bin-$1 target=$opt_target
 	[ "$build" = ref ] && target=generic
@@ -126,6 +166,8 @@ COMPILER=$compiler_version
 OPENSSL_VERSION=$OPENSSL_VERSION
 OPENSSL_COMMIT=$OPENSSL_COMMIT
 LIBOQS_COMMIT=$LIBOQS_COMMIT
+OQSPROVIDER_COMMIT=$OQSPROVIDER_COMMIT
+PROVIDER_DIR=$deps/provider-$build/lib
 OQSCONFIG=$deps/liboqs-$build/include/oqs/oqsconfig.h
 EOF
 }
@@ -140,6 +182,7 @@ build_openssl
 for build in "$@"; do
 	[ "$build" = sources ] && continue
 	build_liboqs "$build"
+	build_provider "$build"
 	build_harness "$build"
 done
 echo "== done"
