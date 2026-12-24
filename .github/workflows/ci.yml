@@ -28,6 +28,8 @@ jobs:
           clang-format --dry-run -Werror src/*.[ch]
       - name: Unit tests
         run: python -m pytest
+      - name: Results page
+        run: scripts/check_site.sh
       - name: Algorithm registry matches the pinned versions
         run: |
           scripts/build.sh sources
