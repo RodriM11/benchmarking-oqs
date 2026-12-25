@@ -25,6 +25,7 @@ sudo scripts/run_all.sh raspberry-pi-5
 ```
 
 - **Duration:** about a day for the `full` profile. Try `sudo scripts/run_all.sh raspberry-pi-5 quick` first, which takes about an hour plus the build.
+- **Options:** [docs/RUNNING.md](docs/RUNNING.md) describes all of them, the requirements and what to do when something fails.
 - **Interruptions:** the same command continues where it stopped. Over SSH, start it inside `tmux`.
 - **The machine:** use Linux installed directly on it, not a virtual machine, and leave it alone while it runs. It must not run on battery, and a Raspberry Pi needs active cooling.
 - **Label:** it is published with the results, together with the CPU model and software versions. Host and user names are not recorded.

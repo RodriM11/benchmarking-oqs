@@ -4,13 +4,7 @@
 # Everything one machine has to do: check it, build, prepare it, run all suites
 # and pack the results. Run it again after an interruption and it continues.
 #
-#   sudo scripts/run_all.sh LABEL [PROFILE]
-#
-# LABEL    public name of the machine, e.g. raspberry-pi-5
-# PROFILE  full (default) or quick
-#
-# Environment: BENCH_CPU and SERVER_CPU choose the CPUs (default: the two
-# fastest ones with the highest numbers).
+# Run it with --help for the options. docs/RUNNING.md describes them in full.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -21,8 +15,34 @@ die() {
 	exit 1
 }
 
-label=${1:-} profile=${2:-full}
-[ -n "$label" ] || die "usage: sudo $0 LABEL [full|quick]"
+usage() {
+	cat <<'EOF'
+usage: sudo [VARIABLE=value ...] scripts/run_all.sh LABEL [PROFILE]
+
+  LABEL        public name of the machine, e.g. raspberry-pi-5
+  PROFILE      full (default, about 21 hours) or quick (about 1 hour)
+  -h, --help   show this text
+
+Variables:
+  BENCH_CPU    CPU for all measurements (default: the fastest, highest number)
+  SERVER_CPU   CPU for the server in the network suite (default: the next one)
+  JOBS         parallel compile jobs (default: all CPUs)
+
+The same command continues an interrupted run. See docs/RUNNING.md.
+EOF
+}
+
+case ${1:-} in
+-h | --help)
+	usage
+	exit
+	;;
+esac
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then
+	usage >&2
+	exit 2
+fi
+label=$1 profile=${2:-full}
 [[ $label =~ ^[a-z0-9][a-z0-9.-]*$ ]] || die "the label may contain lowercase letters, digits, dots and hyphens"
 case $profile in
 full | quick) ;;
