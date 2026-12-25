@@ -60,10 +60,11 @@ Message lengths in the `full` profile are 59 bytes (the short message used by SU
 | Profile | Algorithms | Rounds | Samples per primitive operation | Purpose |
 |---|---|---:|---:|---|
 | `smoke` | all | 2 | 4 | CI, correctness only |
+| `preflight` | core | 1 | 2 | Shows that a machine can do a full run |
 | `quick` | core | 3 | 24 to 600 | First look |
 | `full` | all | 5 | 120 to 10,000 | Publication |
 
-The `network` suite always uses the core set. Rounds, warm-up, limits and statistics work the same way in all suites.
+The `network` suite uses the core set and eight more parameter sets at level 1: the smallest or fastest ones of schemes whose default set in oqs-provider is neither. Rounds, warm-up, limits and statistics work the same way in all suites.
 
 ## Protocols
 
@@ -125,7 +126,7 @@ How to read them:
 
 ## Preparing a machine
 
-`python3 -m oqsbench check` lists conditions that disturb measurements. `sudo scripts/tune.sh apply` selects the performance governor and disables turbo and SMT until `restore` or a reboot. eBACS also normally disables overclocking features such as Turbo Boost [6].
+`python3 -m oqsbench check` lists conditions that disturb measurements. `sudo scripts/tune.sh apply` selects the performance governor, disables turbo and SMT, and lets users count cycles, until `restore` or a reboot. `scripts/run_all.sh` does this by itself, and measures on the fastest CPU with the highest number. eBACS also normally disables overclocking features such as Turbo Boost [6].
 
 Virtual machines and shared CI runners are unsuitable for publication.
 

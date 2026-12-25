@@ -18,37 +18,30 @@ The `network` suite also needs iproute2, root, and the kernel module `sch_netem`
 
 ## Running
 
-Build the pinned OpenSSL, liboqs and oqs-provider, and the benchmark programs:
+One command does everything a machine has to do: it checks for missing programs, builds the pinned dependencies, prepares the machine, tries every suite, runs them all, restores the settings and packs the results into `oqsbench-<label>-full.tar.gz`.
+
+```sh
+sudo scripts/run_all.sh raspberry-pi-5
+```
+
+- **Duration:** about a day for the `full` profile. Try `sudo scripts/run_all.sh raspberry-pi-5 quick` first, which takes about an hour plus the build.
+- **Options:** [docs/RUNNING.md](docs/RUNNING.md) describes all of them, the requirements and what to do when something fails.
+- **Interruptions:** the same command continues where it stopped. Over SSH, start it inside `tmux`.
+- **The machine:** use Linux installed directly on it, not a virtual machine, and leave it alone while it runs. It must not run on battery, and a Raspberry Pi needs active cooling.
+- **Label:** it is published with the results, together with the CPU model and software versions. Host and user names are not recorded.
+
+### Single suites
 
 ```sh
 scripts/build.sh
-```
-
-Prepare the machine and see what is still disturbing it:
-
-```sh
 sudo scripts/tune.sh apply
 python3 -m oqsbench check --cpu 2
-```
-
-Run both builds, pinned to a CPU that is otherwise idle:
-
-```sh
-for build in opt ref; do
-	python3 -m oqsbench run --suite primitives --label raspberry-pi-5 --profile full --build $build --cpu 2
-	python3 -m oqsbench run --suite protocols --label raspberry-pi-5 --profile full --build $build --cpu 2
-done
+python3 -m oqsbench run --suite primitives --label raspberry-pi-5 --profile full --build opt --cpu 2
 sudo python3 -m oqsbench run --suite network --label raspberry-pi-5 --profile full --cpu 2 --server-cpu 3
 sudo scripts/tune.sh restore
 ```
 
-`--dry-run` shows the algorithms and an estimate of the duration. `--algorithm mayo --algorithm 'faest-128*'` restricts a run. An interrupted run continues with `--resume DIR` and the original options.
-
-If cycle counts come from the TSC although the machine is not virtual, allow user-space counting:
-
-```sh
-sudo sysctl kernel.perf_event_paranoid=2
-```
+`--dry-run` shows the algorithms and an estimate of the duration. `--algorithm mayo --algorithm 'faest-128*'` restricts a run. `--continue` finishes an interrupted run with the same settings.
 
 ## Results
 
@@ -60,6 +53,8 @@ Each run writes to `results/<label>/<time>-<suite>-<build>/`:
 | `summary.csv` | All statistics, for analysis |
 | `meta.json` | Platform, versions, settings, warnings and failures; no host or user name |
 | `raw/` | Every single sample; ignored by Git because of its size |
+
+`run_all.sh` also writes `results/<label>/conditions.log`, with temperature, frequency and throttling before and after each suite.
 
 To contribute results, open a pull request that adds the run directory. Please keep `raw/`: it may be needed later.
 

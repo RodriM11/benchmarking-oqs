@@ -30,6 +30,8 @@ def parse(argv):
     run.add_argument("--counter", choices=["auto", "perf", "tsc", "none"], default="auto")
     run.add_argument("--output", default="results", help="results directory")
     run.add_argument("--resume", metavar="DIR", help="continue an interrupted run")
+    run.add_argument("--continue", action="store_true", dest="carry_on",
+                     help="finish the last run with the same settings; do nothing if it is complete")
     run.add_argument("--dry-run", action="store_true", help="show what would run")
 
     check = commands.add_parser("check", help="report settings that disturb measurements")
@@ -55,6 +57,9 @@ def main(argv=None):
     except (runner.RunError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        print("interrupted; --continue finishes this run", file=sys.stderr)
+        return 130
 
 
 if __name__ == "__main__":
