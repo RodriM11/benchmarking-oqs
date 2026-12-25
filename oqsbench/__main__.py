@@ -3,7 +3,7 @@ import argparse
 import re
 import sys
 
-from . import registry, runner, suites, system
+from . import registry, runner, site, suites, system
 
 
 def label(text):
@@ -35,6 +35,10 @@ def parse(argv):
     check = commands.add_parser("check", help="report settings that disturb measurements")
     check.add_argument("--cpu", type=int)
 
+    page = commands.add_parser("site", help="build the results page")
+    page.add_argument("--results", default="results", help="results directory")
+    page.add_argument("--output", default="_site/index.html")
+
     listing = commands.add_parser("list", help="list the algorithms")
     listing.add_argument("--set", choices=["all", "core"], default="all")
     return parser.parse_args(argv)
@@ -46,6 +50,10 @@ def main(argv=None):
         found = system.warnings(system.describe(options.cpu))
         print("\n".join(found) or "ready to benchmark")
         return 1 if found else 0
+    if options.command == "site":
+        runs = site.build(options.results, options.output)
+        print(f"{options.output}: {len(runs)} runs")
+        return 0
     if options.command == "list":
         for alg in registry.select(registry.load(), options.set):
             print(f"{alg['name']:<34}{alg['group']:<13}level {alg['level']}")

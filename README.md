@@ -63,6 +63,16 @@ Each run writes to `results/<label>/<time>-<suite>-<build>/`:
 
 To contribute results, open a pull request that adds the run directory. Please keep `raw/`: it may be needed later.
 
+### Results page
+
+```sh
+python3 -m oqsbench site
+```
+
+This writes `_site/index.html`, an interactive page with the latest run of every suite and build on every machine in `results/`. It is a single file that needs no server or network, so it can be opened during a talk. Every selection has its own address. Once GitHub Pages is enabled with GitHub Actions as its source, the page is published after each merge that changes it.
+
+To work on the page without real results, use `python3 tests/simulate.py DIR` and `--results DIR`.
+
 ## Development
 
 ```sh

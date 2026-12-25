@@ -1,5 +1,6 @@
 .deps/
 build/
+/_site/
 results/*/*/raw/
 __pycache__/
 .pytest_cache/
