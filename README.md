@@ -2,17 +2,23 @@
 
 Benchmarks of the NIST Round 3 additional signature candidates in [Open Quantum Safe](https://openquantumsafe.org/), with ML-DSA, SLH-DSA and ECDSA as baselines.
 
-This measures key generation, signing and verification with [liboqs](https://github.com/open-quantum-safe/liboqs). Protocol benchmarks (X.509, CMS, TLS 1.3, QUIC) with [oqs-provider](https://github.com/open-quantum-safe/oqs-provider) follow.
+| Suite | Measures |
+|---|---|
+| `primitives` | Key generation, signing and verification with [liboqs](https://github.com/open-quantum-safe/liboqs) |
+| `protocols` | Computation in X.509, CMS and TLS 1.3 with OpenSSL and [oqs-provider](https://github.com/open-quantum-safe/oqs-provider) |
+| `network` | TLS 1.3, QUIC and DTLS 1.3 handshakes, with emulated delay and packet loss |
 
 How the measurements are made, and how to read them, is described in [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
 ## Requirements
 
-Linux on x86-64 or 64-bit Arm, a C compiler, CMake 3.18, GNU make, Perl, Git and Python 3.9. No Python packages are needed to run benchmarks.
+Linux on x86-64 or 64-bit Arm, a C compiler, CMake 3.18, GNU make, Perl, Git and Python 3.9 with the `venv` module. The build installs three Python packages for oqs-provider's code generator into `.deps`; running benchmarks needs none.
+
+The `network` suite also needs iproute2, root, and the kernel module `sch_netem` for emulated delay and loss.
 
 ## Running
 
-Build the pinned OpenSSL and liboqs, and the benchmark programs:
+Build the pinned OpenSSL, liboqs and oqs-provider, and the benchmark programs:
 
 ```sh
 scripts/build.sh
@@ -28,8 +34,11 @@ python3 -m oqsbench check --cpu 2
 Run both builds, pinned to a CPU that is otherwise idle:
 
 ```sh
-python3 -m oqsbench run --label raspberry-pi-5 --profile full --build opt --cpu 2
-python3 -m oqsbench run --label raspberry-pi-5 --profile full --build ref --cpu 2
+for build in opt ref; do
+	python3 -m oqsbench run --suite primitives --label raspberry-pi-5 --profile full --build $build --cpu 2
+	python3 -m oqsbench run --suite protocols --label raspberry-pi-5 --profile full --build $build --cpu 2
+done
+sudo python3 -m oqsbench run --suite network --label raspberry-pi-5 --profile full --cpu 2 --server-cpu 3
 sudo scripts/tune.sh restore
 ```
 
@@ -43,11 +52,11 @@ sudo sysctl kernel.perf_event_paranoid=2
 
 ## Results
 
-Each run writes to `results/<label>/<time>-<build>/`:
+Each run writes to `results/<label>/<time>-<suite>-<build>/`:
 
 | File | Content |
 |---|---|
-| `report.md` | Tables by security level |
+| `report.md` | Tables for reading |
 | `summary.csv` | All statistics, for analysis |
 | `meta.json` | Platform, versions, settings, warnings and failures; no host or user name |
 | `raw/` | Every single sample; ignored by Git because of its size |

@@ -10,6 +10,14 @@ Baselines on the same machine: ML-DSA at its three levels and SLH-DSA-SHA2-128s 
 
 ECDSA P-256 is listed at level 1 because it is usually compared with that category. It has no post-quantum security.
 
+Three suites build on each other:
+
+| Suite | Measures | Question it answers |
+|---|---|---|
+| `primitives` | Key generation, signing, verification with liboqs | How fast is the algorithm? |
+| `protocols` | X.509, CMS and TLS 1.3 computation in one process, no network | What does it cost a server or a client to use it? |
+| `network` | Complete TLS 1.3, QUIC and DTLS 1.3 handshakes between two processes | What does a user notice? |
+
 ## Metrics
 
 | Metric | Source |
@@ -34,6 +42,8 @@ The cost of an empty measurement is recorded with the raw samples and not subtra
 
 The implementation column matters as much as the number next to it. **liboqs has only portable C code for FAEST and SLH-DSA, whereas the other candidates have AVX2 code.** In `opt` results on x86-64 those two are therefore at a disadvantage that says nothing about the schemes. `ref` compares all candidates on equal terms, but none at its best. Publish both.
 
+In the `protocols` and `network` suites, ML-DSA and SLH-DSA are OpenSSL's own implementations in both builds, since oqs-provider leaves them out when OpenSSL has them. Hashing, key exchange and record protection are OpenSSL's as well; `ref` changes only the signature code from liboqs.
+
 ECDSA always uses OpenSSL's assembly, in `ref` as well. It is a practical reference point, not a portable C comparison.
 
 ## Procedure
@@ -47,11 +57,50 @@ ECDSA always uses OpenSSL's assembly, in `ref` as well. It is a practical refere
 
 Message lengths in the `full` profile are 59 bytes (the short message used by SUPERCOP [4]), 1 KiB, 16 KiB and 1 MiB. All schemes hash the message first, so the long ones show the point from which hashing dominates.
 
-| Profile | Algorithms | Rounds | Samples per operation | Purpose |
+| Profile | Algorithms | Rounds | Samples per primitive operation | Purpose |
 |---|---|---:|---:|---|
 | `smoke` | all | 2 | 4 | CI, correctness only |
 | `quick` | core | 3 | 24 to 600 | First look |
 | `full` | all | 5 | 120 to 10,000 | Publication |
+
+The `network` suite always uses the core set. Rounds, warm-up, limits and statistics work the same way in all suites.
+
+## Protocols
+
+All protocols use a chain of root, intermediate and leaf certificate with the same algorithm throughout. The verifier holds the root; leaf and intermediate are sent. The oqs-provider module is built with every parameter set enabled, using its own scripts.
+
+| Operation | Includes |
+|---|---|
+| `x509-issue` | Encoding and signing a certificate |
+| `x509-verify` | Parsing leaf and intermediate and verifying the chain: two signature verifications |
+| `cms-sign` | Creating and encoding a SignedData message with signed attributes, the content, the leaf and the intermediate |
+| `cms-verify` | Parsing it, verifying the chain and the message: three signature verifications |
+| `tls-client`, `tls-server` | All computation of one side of a TLS 1.3 handshake through memory buffers |
+
+The signed attributes of CMS contain a digest of the content: SHA-256 for ECDSA P-256, SHA-512 for all others. `bytes` in `summary.csv` is the size of the issued certificate, of the chain, of the CMS message, or of everything that side of the handshake sends.
+
+TLS uses server authentication, X25519MLKEM768 for every algorithm, so that only the signature varies, a single offered signature scheme, and no session tickets. OpenSSL's 100 kB limit for certificate messages is raised, since several UOV and QR-UOV chains exceed it. The large-key UOV variants that oqs-provider excludes from TLS are measured in X.509 and CMS only.
+
+## Network
+
+A client opens one connection at a time to a server in another process.
+
+| Operation | From before the first packet until |
+|---|---|
+| `*-handshake` | the client has finished the handshake |
+| `*-first-byte` | the client has received one byte, sent by the server when its own handshake is complete |
+
+TLS times include the TCP handshake. **Compare protocols by first byte.** The handshake ends at a different point in DTLS 1.3, where the client waits for its last message to be acknowledged.
+
+Delay and loss are emulated with two network namespaces and netem, adding half the round-trip time in each direction, following Paquin, Stebila and Tamvada [7]. The `full` profile uses the round-trip times of their emulation (5.6, 31.2, 78.7 and 195.7 ms) without loss, and 31.2 ms with 1% loss. Look at the 95th percentile as they do: with loss, a retransmission affects only some handshakes. Segmentation offload is disabled, because netem would otherwise drop whole bundles of segments, and so is the caching of TCP metrics between connections.
+
+What shapes the results for large certificates:
+
+- TCP and QUIC both start with a congestion window of about 10 packets, so longer server flights take more round trips.
+- A QUIC server may send at most three times what it has received until the client's address is validated. The server does not use Retry here, as is common. `bench_net --retry` measures the alternative.
+- DTLS does not pace its flights the way TCP and QUIC do. Very large ones can overflow the receiver's socket buffer and have to be sent again.
+
+Handshakes that fail or take longer than 30 seconds are counted as failures and are not part of the timings.
 
 ## Statistics
 
@@ -82,7 +131,7 @@ Virtual machines and shared CI runners are unsuitable for publication.
 
 ## Not covered yet
 
-Memory use, side channels, and platforms without an operating system.
+Memory use, side channels, hybrid signatures, client authentication, concurrent connections, limited bandwidth, and platforms without an operating system.
 
 ## References
 
@@ -92,3 +141,4 @@ Memory use, side channels, and platforms without an operating system.
 4. eBATS: ECRYPT Benchmarking of Asymmetric Systems. <https://bench.cr.yp.to/results-sign.html>
 5. D. J. Bernstein, paper on stable and robust replacements for quartiles, 2025. <https://cr.yp.to/papers/rsrst-20250727.pdf>
 6. D. J. Bernstein, *eBACS* talk slides, 2024. <https://cr.yp.to/talks/2024.09.09/slides-djb-20240909-ebacs-4x3.pdf>
+7. C. Paquin, D. Stebila, G. Tamvada, *Benchmarking Post-Quantum Cryptography in TLS*, PQCrypto 2020. <https://eprint.iacr.org/2019/1447>

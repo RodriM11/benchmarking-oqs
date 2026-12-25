@@ -20,3 +20,9 @@ endif()
 
 add_executable(bench_sig src/bench_sig.c src/cli.c src/measure.c src/backend_liboqs.c src/backend_openssl.c)
 target_link_libraries(bench_sig PRIVATE OQS::oqs OpenSSL::Crypto Threads::Threads)
+
+add_executable(bench_proto src/bench_proto.c src/cli.c src/measure.c src/pki.c src/tls_common.c)
+target_link_libraries(bench_proto PRIVATE OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
+
+add_executable(bench_net src/bench_net.c src/cli.c src/measure.c src/pki.c src/tls_common.c)
+target_link_libraries(bench_net PRIVATE OpenSSL::SSL OpenSSL::Crypto Threads::Threads)

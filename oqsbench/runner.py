@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from . import __name__ as package
-from . import registry, report, stats, system
+from . import network, registry, report, stats, suites, system
 
 ROOT = registry.ROOT
 SCHEMA_VERSION = 1
@@ -42,8 +42,10 @@ def load_build(build):
 
 def git_state():
     def git(*args):
+        # Under sudo the repository belongs to someone else, which Git refuses by default.
         out = subprocess.run(
-            ["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=False
+            ["git", "-c", f"safe.directory={ROOT}", "-C", str(ROOT), *args],
+            capture_output=True, text=True, check=False,
         )
         return out.stdout.strip() if out.returncode == 0 else None
 
@@ -52,42 +54,32 @@ def git_state():
     return {"commit": git("rev-parse", "HEAD"), "modified": bool(changes)}
 
 
-def plan(names, rounds, seed):
-    """Every algorithm once per round, in an order shuffled anew each round."""
+def versions(build):
+    return {
+        "openssl": build["openssl_version"], "openssl_commit": build["openssl_commit"],
+        "liboqs_commit": build["liboqs_commit"],
+        "oqs_provider_commit": build["oqsprovider_commit"], "benchmark": git_state(),
+    }
+
+
+def plan(jobs, rounds, seed):
+    """Every job once per round, in an order shuffled anew each round."""
     rng = random.Random(seed)
-    jobs = []
+    result = []
     for number in range(1, rounds + 1):
-        order = list(names)
+        order = list(jobs)
         rng.shuffle(order)
-        jobs.extend((number, name) for name in order)
-    return jobs
+        result.extend((number, job) for job in order)
+    return result
 
 
-def duration_estimate(profile, count):
-    """Seconds spent if every operation uses its whole time budget."""
-    settings = profile["primitives"]
-    operations = 1 + 2 * len(settings["message_lengths"])
-    return count * operations * settings["budget_s"] * profile["rounds"]
+def raw_path(directory, number, job):
+    return directory / "raw" / f"r{number:02d}-{job.key}.jsonl.gz"
 
 
-def command(binary, alg, settings, cpu, counter):
-    args = [
-        str(binary), "--backend", alg["backend"], "--alg", alg["name"],
-        "--lengths", ",".join(map(str, settings["message_lengths"])),
-        "--max-iters", str(settings["max_iters"]), "--min-iters", str(settings["min_iters"]),
-        "--budget", str(settings["budget_s"]), "--keys", str(settings["keys"]),
-        "--counter", counter,
-    ]
-    return args if cpu is None else [*args, "--cpu", str(cpu)]
-
-
-def raw_path(directory, number, name):
-    return directory / "raw" / f"r{number:02d}-{name}.jsonl.gz"
-
-
-def execute(args, target):
+def execute(suite, job, alg, target):
     """Run one job. Its output is only kept, atomically, if it succeeded."""
-    done = subprocess.run(args, capture_output=True, text=True, check=False)
+    done = suite.run(job, alg)
     if done.returncode != 0:
         reason = done.stderr.strip().splitlines()
         return reason[-1] if reason else f"killed or failed with status {done.returncode}"
@@ -98,14 +90,15 @@ def execute(args, target):
     return None
 
 
-def summarise(directory, algorithms, rounds):
+def summarise(directory, jobs, by_name, rounds):
     """Turn the raw samples of a run into summary rows, one per operation and unit."""
     rows = []
     counters = set()
-    for alg in algorithms:
+    for job in jobs:
+        alg = by_name[job.algorithm]
         groups = {}
         for number in range(1, rounds + 1):
-            path = raw_path(directory, number, alg["name"])
+            path = raw_path(directory, number, job)
             if not path.is_file():
                 continue
             with gzip.open(path, "rt", encoding="utf-8") as f:
@@ -119,7 +112,10 @@ def summarise(directory, algorithms, rounds):
             base = {k: alg[k] for k in ("name", "family", "group", "level")}
             base.update(
                 implementation=alg["implementation"], op=op, msg_len=msg_len,
+                scenario=job.scenario or None,
                 sig_len_max=max(r.get("sig_len_max", 0) for r in records) or None,
+                bytes=max(r.get("bytes", 0) for r in records) or None,
+                failures=sum(r["failures"] for r in records) if "failures" in records[0] else None,
             )
             for unit in ("cycles", "ns"):
                 samples = [r[unit] for r in records if r[unit]]
@@ -130,100 +126,124 @@ def summarise(directory, algorithms, rounds):
     return rows, next(iter(counters), None)
 
 
-def run(options):
-    profile = load_profile(options.profile)
-    if options.rounds:
-        profile["rounds"] = options.rounds
-    binaries, build = load_build(options.build)
+def give_back(directory):
+    """Under sudo, hand the results to the user who called it."""
+    if os.geteuid() == 0 and "SUDO_UID" in os.environ:
+        uid, gid = int(os.environ["SUDO_UID"]), int(os.environ["SUDO_GID"])
+        for path in (directory.parent, directory, *directory.rglob("*")):
+            os.chown(path, uid, gid)
+
+
+def select(options, profile, build, make_suite):
+    """Split the requested algorithms into those to run and those liboqs lacks."""
     macros = registry.enabled_macros(build["oqsconfig"])
-
-    algorithms = registry.select(registry.load(), profile["algorithms"], options.algorithm)
-    skipped = []
-    selected = []
-    for alg in algorithms:
-        alg["implementation"] = registry.implementation(alg, macros)
-        (selected if alg["implementation"] else skipped).append(alg)
+    which = profile[options.suite].get("algorithms", profile["algorithms"])
+    selected, skipped = [], []
+    for alg in registry.select(registry.load(), which, options.algorithm):
+        available = registry.implementation(alg, macros)
+        if make_suite.needs_tls and not alg["tls_sigalg"]:
+            print(f"skipping {alg['name']}: cannot be used in TLS")
+        elif available is None:
+            print(f"skipping {alg['name']}: not supported by liboqs on this platform")
+            skipped.append(alg["name"])
+        else:
+            alg["implementation"] = make_suite.implementation(alg, available)
+            selected.append(alg)
     if not selected:
-        raise RunError("none of the selected algorithms is available in this build")
+        raise RunError("none of the selected algorithms can be used")
+    return selected, skipped
 
-    info = system.describe(options.cpu)
-    notes = system.warnings(info)
-    hours = duration_estimate(profile, len(selected)) / 3600
-    print(f"{len(selected)} algorithms, {profile['rounds']} rounds, about {hours:.1f} h "
-          "(slow algorithms can add to this)")
-    for alg in skipped:
-        print(f"skipping {alg['name']}: not supported by liboqs on this platform")
-    for note in notes:
-        print(f"warning: {note}", file=sys.stderr)
-    if options.dry_run:
-        return 0
 
-    settings = {
-        "profile": options.profile, "parameters": profile, "build": build["build"],
-        "cpu": options.cpu, "counter_requested": options.counter,
-        "algorithms": [a["name"] for a in selected],
-    }
+def open_results(options, settings, build, info, notes):
+    """Create the directory of a new run, or reopen that of an interrupted one."""
     if options.resume:
         directory = Path(options.resume)
         meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
         # Mixing samples taken in different ways would corrupt the statistics.
         if meta["settings"] != settings or meta["versions"] != versions(build):
             raise RunError("cannot resume: the settings or versions differ from the original run")
-    else:
-        now = datetime.datetime.now(datetime.timezone.utc)
-        directory = Path(options.output) / options.label / f"{now:%Y%m%dT%H%M%SZ}-{build['build']}"
+        return directory, meta
+    now = datetime.datetime.now(datetime.timezone.utc)
+    name = f"{now:%Y%m%dT%H%M%SZ}-{options.suite}-{build['build']}"
+    directory = Path(options.output) / options.label / name
+    try:
         (directory / "raw").mkdir(parents=True)
-        meta = {
-            "schema_version": SCHEMA_VERSION, "label": options.label,
-            "started": now.isoformat(timespec="seconds"), "settings": settings,
-            "versions": versions(build), "build": {
-                "opt_target": build["opt_target"], "compiler": build["compiler"],
-                "liboqs_features": sorted(re.findall(
-                    r"^#define (OQS_USE_\w+) 1\s*$",
-                    Path(build["oqsconfig"]).read_text(encoding="utf-8"), re.MULTILINE)),
-            },
-            "system": info, "warnings": notes, "seed": random.SystemRandom().getrandbits(32),
-        }
-        write_json(directory / "meta.json", meta)
+    except FileExistsError:
+        raise RunError(f"{directory} exists already; wait a second and try again") from None
+    features = re.findall(r"^#define (OQS_USE_\w+) 1\s*$",
+                          Path(build["oqsconfig"]).read_text(encoding="utf-8"), re.MULTILINE)
+    meta = {
+        "schema_version": SCHEMA_VERSION, "label": options.label,
+        "started": now.isoformat(timespec="seconds"), "settings": settings,
+        "versions": versions(build),
+        "build": {"opt_target": build["opt_target"], "compiler": build["compiler"],
+                  "liboqs_features": sorted(features)},
+        "system": info, "warnings": notes, "seed": random.SystemRandom().getrandbits(32),
+    }
+    write_json(directory / "meta.json", meta)
+    return directory, meta
+
+
+def run(options):
+    profile = load_profile(options.profile)
+    if options.rounds:
+        profile["rounds"] = options.rounds
+    binaries, build = load_build(options.build)
+    suite = suites.create(options.suite, profile, binaries, build, options)
+    selected, skipped = select(options, profile, build, suite)
+
+    info = system.describe(options.cpu)
+    notes = system.warnings(info)
+    hours = suite.seconds_per_round(len(selected)) * profile["rounds"] / 3600
+    print(f"{len(selected)} algorithms, {profile['rounds']} rounds, about {hours:.1f} h "
+          "(slow algorithms can add to this)")
+    for note in notes:
+        print(f"warning: {note}", file=sys.stderr)
+    if options.dry_run:
+        return 0
+
+    settings = {
+        "suite": options.suite, "profile": options.profile, "rounds": profile["rounds"],
+        "parameters": profile[options.suite], "build": build["build"], "cpu": options.cpu,
+        "server_cpu": options.server_cpu, "counter_requested": options.counter,
+        "algorithms": [a["name"] for a in selected],
+    }
+    directory, meta = open_results(options, settings, build, info, notes)
     print(f"results: {directory}")
 
-    jobs = plan([a["name"] for a in selected], profile["rounds"], meta["seed"])
+    jobs = suite.jobs(selected)
     by_name = {a["name"]: a for a in selected}
+    planned = plan(jobs, profile["rounds"], meta["seed"])
     failures = []
-    for index, (number, name) in enumerate(jobs, 1):
-        target = raw_path(directory, number, name)
+    for index, (number, job) in enumerate(planned, 1):
+        target = raw_path(directory, number, job)
         if target.is_file():
             continue
-        print(f"[{index}/{len(jobs)}] round {number}: {name}", flush=True)
-        args = command(binaries / "bench_sig", by_name[name], profile["primitives"],
-                       options.cpu, options.counter)
-        error = execute(args, target)
+        print(f"[{index}/{len(planned)}] round {number}: {job.key}", flush=True)
+        try:
+            error = execute(suite, job, by_name[job.algorithm], target)
+        except network.NetworkError as problem:
+            # Not the algorithm's fault, and every other job would fail as well.
+            raise RunError(f"{problem} (continue later with --resume {directory})") from problem
         if error:
-            print(f"FAILED {name}: {error}", file=sys.stderr)
-            failures.append({"round": number, "algorithm": name, "error": error})
+            print(f"FAILED {job.key}: {error}", file=sys.stderr)
+            failures.append({"round": number, "job": job.key, "algorithm": job.algorithm, "error": error})
 
-    rows, counter = summarise(directory, selected, profile["rounds"])
+    rows, counter = summarise(directory, jobs, by_name, profile["rounds"])
     meta["counter"] = counter
     meta["failures"] = failures
-    meta["not_available"] = [a["name"] for a in skipped]
+    meta["not_available"] = skipped
     meta["finished"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     write_json(directory / "meta.json", meta)
     report.write_csv(directory / "summary.csv", rows)
-    (directory / "report.md").write_text(
-        report.markdown(meta, rows, {a["name"]: a for a in selected}), encoding="utf-8")
+    (directory / "report.md").write_text(report.markdown(meta, rows, selected), encoding="utf-8")
+    give_back(directory)
     print(f"done: {directory / 'report.md'}")
     if failures:
         print(f"{len(failures)} jobs failed; retry them with: python3 -m {package} run "
               f"--resume {directory} and the same options", file=sys.stderr)
         return 1
     return 0
-
-
-def versions(build):
-    return {
-        "openssl": build["openssl_version"], "openssl_commit": build["openssl_commit"],
-        "liboqs_commit": build["liboqs_commit"], "benchmark": git_state(),
-    }
 
 
 def write_json(path, data):

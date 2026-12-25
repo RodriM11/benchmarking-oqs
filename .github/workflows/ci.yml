@@ -57,12 +57,25 @@ jobs:
           path: |
             .deps/openssl
             .deps/liboqs-${{ matrix.build }}
-          key: deps-${{ matrix.runner }}-${{ matrix.build }}-${{ matrix.target }}-${{ hashFiles('config/versions.env', 'config/algorithms.csv', 'scripts/build.sh') }}
+            .deps/provider-${{ matrix.build }}
+          key: deps-${{ matrix.runner }}-${{ matrix.build }}-${{ matrix.target }}-${{ hashFiles('config/versions.env', 'config/algorithms.csv', 'scripts/build.sh', 'scripts/requirements.txt') }}
       - run: scripts/build.sh ${{ matrix.build }}
       - name: Run every algorithm once
-        run: >
-          python3 -m oqsbench run --label ci --profile smoke
-          --build ${{ matrix.build }} --output ci-results
+        run: |
+          for suite in primitives protocols network; do
+            python3 -m oqsbench run --suite "$suite" --label ci --profile smoke \
+              --build ${{ matrix.build }} --output ci-results
+          done
+      - name: Emulated network
+        run: |
+          sudo modprobe sch_netem || {
+            sudo apt-get update
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+            sudo modprobe sch_netem
+          }
+          sudo python3 -m oqsbench run --suite network --label ci-netem --profile quick --rounds 1 \
+            --algorithm mayo-2 --build ${{ matrix.build }} --output ci-results
+          python3 scripts/check_emulation.py ci-results/ci-netem/*/summary.csv
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
