@@ -4,3 +4,4 @@ results/*/*/raw/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+/oqsbench-*.tar.gz

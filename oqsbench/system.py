@@ -39,6 +39,8 @@ def _turbo(sysfs):
     if no_turbo is not None:
         return no_turbo == "0"
     boost = _read(f"{sysfs}/devices/system/cpu/cpufreq/boost")
+    if boost is None and _read(f"{sysfs}/devices/system/cpu/cpu0/cpufreq/scaling_driver") == "cpufreq-dt":
+        return False  # a fixed table of frequencies, as on a Raspberry Pi
     return None if boost is None else boost == "1"
 
 

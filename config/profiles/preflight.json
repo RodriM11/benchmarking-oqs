@@ -1,0 +1,30 @@
+{
+  "description": "A few minutes to see that a machine can do a full run, including emulated delay and loss.",
+  "algorithms": "core",
+  "rounds": 1,
+  "primitives": {
+    "keys": 1,
+    "max_iters": 2,
+    "min_iters": 2,
+    "budget_s": 0,
+    "message_lengths": [59]
+  },
+  "protocols": {
+    "max_iters": 2,
+    "min_iters": 2,
+    "budget_s": 0,
+    "content_lengths": [1024]
+  },
+  "network": {
+    "algorithms": "core",
+    "protocols": ["tls", "quic"],
+    "max_iters": 200,
+    "min_iters": 20,
+    "budget_s": 1,
+    "scenarios": [
+      { "rtt_ms": 0, "loss_percent": 0 },
+      { "rtt_ms": 10, "loss_percent": 0 },
+      { "rtt_ms": 10, "loss_percent": 5 }
+    ]
+  }
+}
